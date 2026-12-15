@@ -1,0 +1,13 @@
+AGENTS.md
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+dist-ssr/
+*.log
+npm-debug.log*
+serviceAccountKey.json
+backend/serviceAccountKey.json
+*firebase-adminsdk*.json
+.DS_Store

@@ -52,9 +52,12 @@ function getAccruedFine(loan, now = new Date()) {
   return getOverdueDays(loan.dueDate, now) * FINE_PER_DAY;
 }
 
-function generateMemberId() {
+function generateMemberId(role = 'member') {
   const year = new Date().getFullYear();
   const suffix = Math.floor(1000 + Math.random() * 9000);
+  if (role === 'admin') {
+    return `LIB-ADM-${suffix}`;
+  }
   return `LIB-${year}-${suffix}`;
 }
 

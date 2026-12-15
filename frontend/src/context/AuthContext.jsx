@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
+  updatePassword,
 } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../firebase';
 import { AuthContext } from './useAuth';
-import { fetchMe, promoteToAdmin, registerProfile } from '../services/libraryService';
+import {
+  fetchMe,
+  promoteToAdmin,
+  registerProfile,
+  updateMyProfile,
+  verifyAdminSecret,
+} from '../services/libraryService';
 
 export function AuthProvider({ children }) {
   const [userProfile, setUserProfile] = useState(null);
@@ -60,24 +69,56 @@ export function AuthProvider({ children }) {
     return () => unsubscribe();
   }, [syncProfileFromBackend]);
 
-  const login = async (email, password) => {
+  const login = async (email, password, { expectedRole, adminSecret } = {}) => {
     if (!isFirebaseConfigured || !auth) {
       throw new Error('Firebase Web configuration is missing in frontend/.env.');
     }
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    const profile = await syncProfileFromBackend(cred.user);
+    let profile = await syncProfileFromBackend(cred.user);
+
+    if (expectedRole === 'admin' && profile?.role !== 'admin') {
+      if (adminSecret && adminSecret.trim()) {
+        try {
+          const promoted = await promoteToAdmin({ secret: adminSecret.trim() });
+          await cred.user.getIdToken(true);
+          profile = promoted.user;
+          setUserProfile(profile);
+        } catch (err) {
+          await signOut(auth);
+          setUserProfile(null);
+          throw err;
+        }
+      } else {
+        await signOut(auth);
+        setUserProfile(null);
+        throw new Error(
+          'This account has Member role only. Use Member Sign In or provide your Admin Secret Key.'
+        );
+      }
+    }
+
     return profile;
   };
 
-  const register = async ({ name, email, password }) => {
+  const register = async ({ name, email, password, role = 'member', adminSecret }) => {
     if (!isFirebaseConfigured || !auth) {
       throw new Error('Firebase Web configuration is missing in frontend/.env.');
     }
+
+    if (role === 'admin') {
+      await verifyAdminSecret(adminSecret?.trim() || '');
+    }
+
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
     const res = await registerProfile({
       name: name.trim(),
       email: email.trim().toLowerCase(),
+      role,
+      adminSecret: adminSecret?.trim(),
     });
+    if (role === 'admin') {
+      await cred.user.getIdToken(true);
+    }
     setUserProfile(res.user);
     setAuthError(null);
     return res.user || cred.user;
@@ -88,13 +129,20 @@ export function AuthProvider({ children }) {
     return syncProfileFromBackend(auth.currentUser);
   }, [syncProfileFromBackend]);
 
-  const promoteSelfToAdmin = async (secret) => {
-    const res = await promoteToAdmin({ secret });
-    if (auth?.currentUser) {
-      await auth.currentUser.getIdToken(true);
-    }
+  const updateProfileName = async (name) => {
+    const res = await updateMyProfile({ name });
     setUserProfile(res.user);
     return res.user;
+  };
+
+  const changePassword = async ({ currentPassword, newPassword }) => {
+    const user = auth?.currentUser;
+    if (!user || !user.email) {
+      throw new Error('No authenticated email session found.');
+    }
+    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
   };
 
   const logout = async () => {
@@ -115,7 +163,8 @@ export function AuthProvider({ children }) {
         login,
         register,
         refreshProfile,
-        promoteSelfToAdmin,
+        updateProfileName,
+        changePassword,
         logout,
       }}
     >

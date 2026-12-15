@@ -9,10 +9,25 @@ export function fetchMe() {
   return apiRequest('/api/auth/me');
 }
 
-export function registerProfile({ name, email }) {
+export function updateMyProfile({ name }) {
+  return apiRequest('/api/auth/me', {
+    method: 'PATCH',
+    body: { name },
+  });
+}
+
+export function verifyAdminSecret(secret) {
+  return apiRequest('/api/auth/verify-admin-secret', {
+    method: 'POST',
+    body: { secret },
+    authRequired: false,
+  });
+}
+
+export function registerProfile({ name, email, role = 'member', adminSecret }) {
   return apiRequest('/api/auth/register-profile', {
     method: 'POST',
-    body: { name, email },
+    body: { name, email, role, adminSecret },
   });
 }
 

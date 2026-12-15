@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { ArrowLeftRight, BarChart3, BookOpen, Users } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, BookOpen, UserCircle, Users } from 'lucide-react';
 import PortalLayout from '../../components/PortalLayout';
 import { useToast } from '../../context/useToast';
 import {
@@ -84,6 +84,7 @@ export default function AdminPortal() {
         badge: overdueCount,
       },
       { to: '/admin/members', label: 'Members', icon: Users },
+      { to: '/admin/profile', label: 'My Profile', icon: UserCircle },
     ],
     [overdueCount]
   );

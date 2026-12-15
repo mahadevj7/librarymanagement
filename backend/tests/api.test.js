@@ -5,6 +5,7 @@ const { handler: netlifyHandler } = require('../../netlify/functions/api');
 const {
   FINE_PER_DAY,
   checkMemberEligibility,
+  generateMemberId,
   getAccruedFine,
   getEffectiveLoanStatus,
   getOverdueDays,
@@ -56,6 +57,9 @@ test('overdue days and ₹10/day fine calculation work accurately', () => {
   const returnedLoan = { status: 'returned', dueDate: duePast3Days, fineAmount: 50 };
   assert.equal(getEffectiveLoanStatus(returnedLoan, ref), 'returned');
   assert.equal(getAccruedFine(returnedLoan, ref), 50);
+
+  assert.match(generateMemberId('admin'), /^LIB-ADM-\d{4}$/);
+  assert.match(generateMemberId('member'), /^LIB-\d{4}-\d{4}$/);
 });
 
 test('Express app serves /api/health and handles 404 and unconfigured routes cleanly', async () => {

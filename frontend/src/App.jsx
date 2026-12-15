@@ -4,6 +4,7 @@ import { ToastProvider } from './context/ToastContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import AuthPage from './pages/AuthPage';
+import ProfilePage from './pages/ProfilePage';
 import AdminPortal from './pages/admin/AdminPortal';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminBooks from './pages/admin/AdminBooks';
@@ -21,8 +22,8 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<HomePage />} />
-            <Route path="/login" element={<AuthPage initialMode="login" />} />
-            <Route path="/register" element={<AuthPage initialMode="register" />} />
+            <Route path="/login" element={<AuthPage key="login" initialMode="login" />} />
+            <Route path="/register" element={<AuthPage key="register" initialMode="register" />} />
 
             {/* Librarian / Admin Portal */}
             <Route
@@ -37,6 +38,7 @@ export default function App() {
               <Route path="books" element={<AdminBooks />} />
               <Route path="circulation" element={<AdminCirculation />} />
               <Route path="members" element={<AdminMembers />} />
+              <Route path="profile" element={<ProfilePage />} />
             </Route>
 
             {/* Member Portal */}
@@ -51,6 +53,7 @@ export default function App() {
               <Route index element={<MemberOverview />} />
               <Route path="catalog" element={<MemberCatalog />} />
               <Route path="history" element={<MemberHistory />} />
+              <Route path="profile" element={<ProfilePage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

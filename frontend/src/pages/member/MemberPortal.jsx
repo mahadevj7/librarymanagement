@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { BookMarked, History, Library } from 'lucide-react';
+import { BookMarked, History, Library, UserCircle } from 'lucide-react';
 import PortalLayout from '../../components/PortalLayout';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
@@ -81,6 +81,7 @@ export default function MemberPortal() {
       },
       { to: '/member/catalog', label: 'Browse Catalog', icon: Library },
       { to: '/member/history', label: 'Loan History', icon: History },
+      { to: '/member/profile', label: 'My Profile', icon: UserCircle },
     ],
     [overdueCount]
   );

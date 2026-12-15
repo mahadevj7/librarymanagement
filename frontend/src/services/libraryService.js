@@ -110,9 +110,13 @@ export async function issueBook({ bookId, userId, dueDate }) {
   return data.loan;
 }
 
-export function returnBook({ loanId }) {
+export function returnBook({ loanId, customFineAmount }) {
   return apiRequest(`/api/loans/${loanId}/return`, {
     method: 'POST',
+    body:
+      customFineAmount !== undefined && customFineAmount !== null && customFineAmount !== ''
+        ? { customFineAmount: Number(customFineAmount) }
+        : undefined,
   });
 }
 
@@ -138,6 +142,19 @@ export function syncOverdueLoans() {
 
 export function fetchAnalytics() {
   return apiRequest('/api/admin/analytics');
+}
+
+export async function fetchLibrarySettings() {
+  const data = await apiRequest('/api/settings', { authRequired: false });
+  return data.settings;
+}
+
+export async function updateLibrarySettings(payload) {
+  const data = await apiRequest('/api/admin/settings', {
+    method: 'PUT',
+    body: payload,
+  });
+  return data.settings;
 }
 
 export function downloadReportCsv() {

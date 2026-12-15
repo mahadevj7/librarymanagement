@@ -27,7 +27,8 @@ import {
 } from '../../utils/libraryUtils';
 
 export default function AdminDashboard() {
-  const { books, loans, dataLoading, refreshData } = useOutletContext();
+  const { books, loans, settings, dataLoading, refreshData } = useOutletContext();
+  const finePerDay = settings?.finePerDay ?? 10;
   const { showToast } = useToast();
 
   const [seeding, setSeeding] = useState(false);
@@ -47,7 +48,7 @@ export default function AdminDashboard() {
       .reduce((s, l) => s + Number(l.fineAmount || 0), 0);
 
     const accruedActiveFines = overdueLoans.reduce(
-      (s, l) => s + getAccruedFine(l),
+      (s, l) => s + getAccruedFine(l, new Date(), finePerDay),
       0
     );
 
@@ -64,7 +65,7 @@ export default function AdminDashboard() {
       unpaidFines: unpaidFines + accruedActiveFines,
       collectedFines,
     };
-  }, [books, loans]);
+  }, [books, loans, finePerDay]);
 
   const topBorrowed = useMemo(() => {
     return [...books]
@@ -343,7 +344,7 @@ export default function AdminDashboard() {
             <div className="mt-4 divide-y divide-stone-100">
               {metrics.overdueLoans.map((loan) => {
                 const daysOver = getOverdueDays(loan.dueDate);
-                const fine = getAccruedFine(loan);
+                const fine = getAccruedFine(loan, new Date(), finePerDay);
                 return (
                   <div
                     key={loan.id}
@@ -388,7 +389,7 @@ export default function AdminDashboard() {
             ? `Mark "${returnTarget.bookTitle}" returned from ${returnTarget.userName}? This is ${getOverdueDays(
                 returnTarget.dueDate
               )} day(s) overdue and will record an unpaid fine of ${formatCurrency(
-                getAccruedFine(returnTarget)
+                getAccruedFine(returnTarget, new Date(), finePerDay)
               )}.`
             : ''
         }

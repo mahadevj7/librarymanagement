@@ -1,13 +1,13 @@
 const express = require('express');
-const { adminDb, Timestamp } = require('../config/firebaseAdmin');
+const { adminDb, FieldValue, Timestamp } = require('../config/firebaseAdmin');
 const { requireAuth, requireAdmin } = require('../middleware/authMiddleware');
+const { getLibrarySettings } = require('../services/settingsService');
 const {
   SAMPLE_BOOKS,
   SAMPLE_LOANS,
   SAMPLE_MEMBERS,
 } = require('../data/sampleLibraryData');
 const {
-  FINE_PER_DAY,
   getAccruedFine,
   getEffectiveLoanStatus,
   getOverdueDays,
@@ -135,13 +135,72 @@ router.post('/sync-overdue', requireAuth, requireAdmin, async (req, res, next) =
   }
 });
 
+// Get & update library fine/loan policy settings (Admin)
+router.get('/settings', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const settings = await getLibrarySettings(adminDb);
+    return res.json({ settings });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.put('/settings', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const current = await getLibrarySettings(adminDb);
+    const finePerDay =
+      req.body?.finePerDay !== undefined ? Number(req.body.finePerDay) : current.finePerDay;
+    const maxActiveLoans =
+      req.body?.maxActiveLoans !== undefined
+        ? Number.parseInt(req.body.maxActiveLoans, 10)
+        : current.maxActiveLoans;
+    const maxUnpaidFinesLimit =
+      req.body?.maxUnpaidFinesLimit !== undefined
+        ? Number(req.body.maxUnpaidFinesLimit)
+        : current.maxUnpaidFinesLimit;
+    const defaultLoanDays =
+      req.body?.defaultLoanDays !== undefined
+        ? Number.parseInt(req.body.defaultLoanDays, 10)
+        : current.defaultLoanDays;
+
+    if (Number.isNaN(finePerDay) || finePerDay < 0) {
+      return res.status(400).json({ error: 'finePerDay must be 0 or greater.' });
+    }
+    if (Number.isNaN(maxActiveLoans) || maxActiveLoans < 1 || maxActiveLoans > 20) {
+      return res.status(400).json({ error: 'maxActiveLoans must be between 1 and 20.' });
+    }
+    if (Number.isNaN(maxUnpaidFinesLimit) || maxUnpaidFinesLimit < 0) {
+      return res.status(400).json({ error: 'maxUnpaidFinesLimit must be 0 or greater.' });
+    }
+    if (Number.isNaN(defaultLoanDays) || defaultLoanDays < 1 || defaultLoanDays > 180) {
+      return res.status(400).json({ error: 'defaultLoanDays must be between 1 and 180.' });
+    }
+
+    const updated = {
+      finePerDay,
+      maxActiveLoans,
+      maxUnpaidFinesLimit,
+      defaultLoanDays,
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+
+    await adminDb.collection('settings').doc('library').set(updated, { merge: true });
+    return res.json({
+      settings: { finePerDay, maxActiveLoans, maxUnpaidFinesLimit, defaultLoanDays },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // Analytics KPIs, most borrowed books, and overdue loans (Admin)
 router.get('/analytics', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const [booksSnap, usersSnap, loansSnap] = await Promise.all([
+    const [booksSnap, usersSnap, loansSnap, settings] = await Promise.all([
       adminDb.collection('books').get(),
       adminDb.collection('users').get(),
       adminDb.collection('loans').get(),
+      getLibrarySettings(adminDb),
     ]);
 
     const now = new Date();
@@ -155,7 +214,7 @@ router.get('/analytics', requireAuth, requireAdmin, async (req, res, next) => {
       .map((l) => ({
         ...l,
         daysOverdue: getOverdueDays(l.dueDate, now),
-        accruedFine: getAccruedFine(l, now),
+        accruedFine: getAccruedFine(l, now, settings.finePerDay),
       }));
 
     const unpaidReturnedFines = loans
@@ -197,9 +256,10 @@ router.get('/analytics', requireAuth, requireAdmin, async (req, res, next) => {
 // Download CSV report (Admin)
 router.get('/report.csv', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const [booksSnap, loansSnap] = await Promise.all([
+    const [booksSnap, loansSnap, settings] = await Promise.all([
       adminDb.collection('books').get(),
       adminDb.collection('loans').get(),
+      getLibrarySettings(adminDb),
     ]);
 
     const now = new Date();
@@ -238,11 +298,11 @@ router.get('/report.csv', requireAuth, requireAdmin, async (req, res, next) => {
       const status = getEffectiveLoanStatus(l, now);
       const daysOverdue =
         l.status === 'returned'
-          ? l.fineAmount > 0
-            ? Math.round(l.fineAmount / FINE_PER_DAY)
+          ? l.fineAmount > 0 && settings.finePerDay > 0
+            ? Math.round(l.fineAmount / settings.finePerDay)
             : 0
           : getOverdueDays(l.dueDate, now);
-      const fine = getAccruedFine(l, now);
+      const fine = getAccruedFine(l, now, settings.finePerDay);
       const fmt = (v) => {
         const d = toDate(v);
         return d ? d.toISOString().slice(0, 10) : '';

@@ -4,8 +4,8 @@ import { BookMarked, History, Library, UserCircle } from 'lucide-react';
 import PortalLayout from '../../components/PortalLayout';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
-import { fetchBooks, fetchLoans } from '../../services/libraryService';
-import { getOverdueDays } from '../../utils/libraryUtils';
+import { fetchBooks, fetchLibrarySettings, fetchLoans } from '../../services/libraryService';
+import { DEFAULT_SETTINGS, getOverdueDays } from '../../utils/libraryUtils';
 
 export default function MemberPortal() {
   const { userProfile, refreshProfile } = useAuth();
@@ -13,18 +13,21 @@ export default function MemberPortal() {
 
   const [books, setBooks] = useState([]);
   const [loans, setLoans] = useState([]);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
 
   const refreshMemberData = useCallback(async () => {
     if (!userProfile?.uid) return;
     try {
-      const [booksList, loansList] = await Promise.all([
+      const [booksList, loansList, policy] = await Promise.all([
         fetchBooks(),
         fetchLoans(),
+        fetchLibrarySettings().catch(() => DEFAULT_SETTINGS),
         refreshProfile(),
       ]);
       setBooks(booksList);
       setLoans(loansList);
+      if (policy) setSettings(policy);
     } catch (err) {
       showToast({
         type: 'error',
@@ -39,11 +42,16 @@ export default function MemberPortal() {
   useEffect(() => {
     if (!userProfile?.uid) return;
     let active = true;
-    Promise.all([fetchBooks(), fetchLoans()])
-      .then(([booksList, loansList]) => {
+    Promise.all([
+      fetchBooks(),
+      fetchLoans(),
+      fetchLibrarySettings().catch(() => DEFAULT_SETTINGS),
+    ])
+      .then(([booksList, loansList, policy]) => {
         if (!active) return;
         setBooks(booksList);
         setLoans(loansList);
+        if (policy) setSettings(policy);
       })
       .catch((err) => {
         if (!active) return;
@@ -92,7 +100,7 @@ export default function MemberPortal() {
       subtitle="Track your active books, due countdowns, fines, and library catalog."
       navItems={navItems}
     >
-      <Outlet context={{ books, loans, loading, userProfile, refreshMemberData }} />
+      <Outlet context={{ books, loans, settings, loading, userProfile, refreshMemberData }} />
     </PortalLayout>
   );
 }

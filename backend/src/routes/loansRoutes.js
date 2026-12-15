@@ -1,11 +1,8 @@
 const express = require('express');
 const { adminDb, Timestamp } = require('../config/firebaseAdmin');
 const { requireAuth, requireAdmin } = require('../middleware/authMiddleware');
+const { getLibrarySettings } = require('../services/settingsService');
 const {
-  DEFAULT_LOAN_DAYS,
-  FINE_PER_DAY,
-  MAX_ACTIVE_LOANS,
-  MAX_UNPAID_FINES_LIMIT,
   getEffectiveLoanStatus,
   getOverdueDays,
   serializeFirestoreDoc,
@@ -45,9 +42,10 @@ router.post('/issue', requireAuth, requireAdmin, async (req, res, next) => {
       return res.status(400).json({ error: 'bookId and userId are required.' });
     }
 
+    const settings = await getLibrarySettings(adminDb);
     const parsedDue = dueDate
       ? toDate(dueDate)
-      : new Date(Date.now() + DEFAULT_LOAN_DAYS * 86400000);
+      : new Date(Date.now() + settings.defaultLoanDays * 86400000);
     if (!parsedDue) {
       return res.status(400).json({ error: 'Invalid dueDate provided.' });
     }
@@ -82,16 +80,16 @@ router.post('/issue', requireAuth, requireAdmin, async (req, res, next) => {
         err.status = 403;
         throw err;
       }
-      if (Number(user.totalUnpaidFines || 0) > MAX_UNPAID_FINES_LIMIT) {
+      if (Number(user.totalUnpaidFines || 0) > settings.maxUnpaidFinesLimit) {
         const err = new Error(
-          `Member ${user.name} has unpaid fines exceeding ₹${MAX_UNPAID_FINES_LIMIT}.`
+          `Member ${user.name} has unpaid fines exceeding ₹${settings.maxUnpaidFinesLimit}.`
         );
         err.status = 409;
         throw err;
       }
-      if (Number(user.activeLoansCount || 0) >= MAX_ACTIVE_LOANS) {
+      if (Number(user.activeLoansCount || 0) >= settings.maxActiveLoans) {
         const err = new Error(
-          `Member ${user.name} already has ${MAX_ACTIVE_LOANS} active loans.`
+          `Member ${user.name} already has ${settings.maxActiveLoans} active loans.`
         );
         err.status = 409;
         throw err;
@@ -133,6 +131,15 @@ router.post('/issue', requireAuth, requireAdmin, async (req, res, next) => {
 // Return book & compute overdue fine atomically via Firestore Transaction (Admin)
 router.post('/:id/return', requireAuth, requireAdmin, async (req, res, next) => {
   try {
+    const settings = await getLibrarySettings(adminDb);
+    const customFineRaw = req.body?.customFineAmount;
+    const hasCustomFine =
+      customFineRaw !== undefined && customFineRaw !== null && customFineRaw !== '';
+    const parsedCustomFine = hasCustomFine ? Number(customFineRaw) : null;
+    if (hasCustomFine && (Number.isNaN(parsedCustomFine) || parsedCustomFine < 0)) {
+      return res.status(400).json({ error: 'customFineAmount must be a non-negative number.' });
+    }
+
     const loanRef = adminDb.collection('loans').doc(req.params.id);
     const returnNow = new Date();
 
@@ -156,7 +163,9 @@ router.post('/:id/return', requireAuth, requireAdmin, async (req, res, next) => 
       const [bookSnap, userSnap] = await Promise.all([tx.get(bookRef), tx.get(userRef)]);
 
       const overdueDays = getOverdueDays(loan.dueDate, returnNow);
-      const fineAmount = overdueDays * FINE_PER_DAY;
+      const fineAmount = hasCustomFine
+        ? Math.round(parsedCustomFine)
+        : overdueDays * settings.finePerDay;
 
       const patch = {
         status: 'returned',

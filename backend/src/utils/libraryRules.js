@@ -1,7 +1,14 @@
-const FINE_PER_DAY = 10; // ₹10 per day overdue
+const FINE_PER_DAY = 10; // Default ₹10 per day overdue
 const MAX_ACTIVE_LOANS = 3;
-const MAX_UNPAID_FINES_LIMIT = 100; // ₹100
+const MAX_UNPAID_FINES_LIMIT = 100; // Default ₹100
 const DEFAULT_LOAN_DAYS = 14;
+
+const DEFAULT_SETTINGS = {
+  finePerDay: FINE_PER_DAY,
+  maxActiveLoans: MAX_ACTIVE_LOANS,
+  maxUnpaidFinesLimit: MAX_UNPAID_FINES_LIMIT,
+  defaultLoanDays: DEFAULT_LOAN_DAYS,
+};
 
 const BOOK_CATEGORIES = [
   'Computer Science',
@@ -46,10 +53,10 @@ function getEffectiveLoanStatus(loan, now = new Date()) {
   return getOverdueDays(loan.dueDate, now) > 0 ? 'overdue' : 'issued';
 }
 
-function getAccruedFine(loan, now = new Date()) {
+function getAccruedFine(loan, now = new Date(), finePerDay = FINE_PER_DAY) {
   if (!loan) return 0;
   if (loan.status === 'returned') return Number(loan.fineAmount || 0);
-  return getOverdueDays(loan.dueDate, now) * FINE_PER_DAY;
+  return getOverdueDays(loan.dueDate, now) * Number(finePerDay ?? FINE_PER_DAY);
 }
 
 function generateMemberId(role = 'member') {
@@ -61,7 +68,9 @@ function generateMemberId(role = 'member') {
   return `LIB-${year}-${suffix}`;
 }
 
-function checkMemberEligibility(member) {
+function checkMemberEligibility(member, settings = DEFAULT_SETTINGS) {
+  const maxLoans = Number(settings?.maxActiveLoans ?? MAX_ACTIVE_LOANS);
+  const maxFines = Number(settings?.maxUnpaidFinesLimit ?? MAX_UNPAID_FINES_LIMIT);
   const reasons = [];
   if (!member) {
     return { eligible: false, reasons: ['Member account not found.'] };
@@ -69,13 +78,13 @@ function checkMemberEligibility(member) {
   if (member.status === 'suspended') {
     reasons.push('Member account is suspended.');
   }
-  if (Number(member.totalUnpaidFines || 0) > MAX_UNPAID_FINES_LIMIT) {
+  if (Number(member.totalUnpaidFines || 0) > maxFines) {
     reasons.push(
-      `Unpaid fines (₹${member.totalUnpaidFines}) exceed the ₹${MAX_UNPAID_FINES_LIMIT} limit.`
+      `Unpaid fines (₹${member.totalUnpaidFines}) exceed the ₹${maxFines} limit.`
     );
   }
-  if (Number(member.activeLoansCount || 0) >= MAX_ACTIVE_LOANS) {
-    reasons.push(`Member has reached the maximum of ${MAX_ACTIVE_LOANS} active loans.`);
+  if (Number(member.activeLoansCount || 0) >= maxLoans) {
+    reasons.push(`Member has reached the maximum of ${maxLoans} active loans.`);
   }
   return { eligible: reasons.length === 0, reasons };
 }
@@ -100,6 +109,7 @@ module.exports = {
   MAX_ACTIVE_LOANS,
   MAX_UNPAID_FINES_LIMIT,
   DEFAULT_LOAN_DAYS,
+  DEFAULT_SETTINGS,
   BOOK_CATEGORIES,
   toDate,
   getOverdueDays,

@@ -53,6 +53,13 @@ test('overdue days and ₹10/day fine calculation work accurately', () => {
   const overdueLoan = { status: 'issued', dueDate: duePast3Days };
   assert.equal(getEffectiveLoanStatus(overdueLoan, ref), 'overdue');
   assert.equal(getAccruedFine(overdueLoan, ref), 3 * FINE_PER_DAY);
+  assert.equal(getAccruedFine(overdueLoan, ref, 25), 75);
+
+  const customEligible = checkMemberEligibility(
+    { status: 'active', totalUnpaidFines: 150, activeLoansCount: 4 },
+    { maxActiveLoans: 5, maxUnpaidFinesLimit: 200 }
+  );
+  assert.equal(customEligible.eligible, true);
 
   const returnedLoan = { status: 'returned', dueDate: duePast3Days, fineAmount: 50 };
   assert.equal(getEffectiveLoanStatus(returnedLoan, ref), 'returned');

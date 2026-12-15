@@ -1,7 +1,14 @@
-export const FINE_PER_DAY = 10; // ₹10 per day overdue
+export const FINE_PER_DAY = 10; // Default ₹10 per day overdue
 export const MAX_ACTIVE_LOANS = 3;
-export const MAX_UNPAID_FINES_LIMIT = 100; // ₹100
+export const MAX_UNPAID_FINES_LIMIT = 100; // Default ₹100
 export const DEFAULT_LOAN_DAYS = 14;
+
+export const DEFAULT_SETTINGS = {
+  finePerDay: FINE_PER_DAY,
+  maxActiveLoans: MAX_ACTIVE_LOANS,
+  maxUnpaidFinesLimit: MAX_UNPAID_FINES_LIMIT,
+  defaultLoanDays: DEFAULT_LOAN_DAYS,
+};
 
 export const BOOK_CATEGORIES = [
   'Computer Science',
@@ -76,11 +83,11 @@ export function getEffectiveLoanStatus(loan, now = new Date()) {
   return overdueDays > 0 ? 'overdue' : 'issued';
 }
 
-export function getAccruedFine(loan, now = new Date()) {
+export function getAccruedFine(loan, now = new Date(), finePerDay = FINE_PER_DAY) {
   if (!loan) return 0;
   if (loan.status === 'returned') return Number(loan.fineAmount || 0);
   const days = getOverdueDays(loan.dueDate, now);
-  return days * FINE_PER_DAY;
+  return days * Number(finePerDay ?? FINE_PER_DAY);
 }
 
 export function generateMemberId() {
@@ -89,21 +96,23 @@ export function generateMemberId() {
   return `LIB-${year}-${suffix}`;
 }
 
-export function checkMemberEligibility(member) {
+export function checkMemberEligibility(member, settings = DEFAULT_SETTINGS) {
   if (!member) {
     return { eligible: false, reasons: ['No member selected.'] };
   }
+  const maxLoans = Number(settings?.maxActiveLoans ?? MAX_ACTIVE_LOANS);
+  const maxFines = Number(settings?.maxUnpaidFinesLimit ?? MAX_UNPAID_FINES_LIMIT);
   const reasons = [];
   if (member.status === 'suspended') {
     reasons.push('Member account is currently suspended.');
   }
-  if (Number(member.totalUnpaidFines || 0) > MAX_UNPAID_FINES_LIMIT) {
+  if (Number(member.totalUnpaidFines || 0) > maxFines) {
     reasons.push(
-      `Unpaid fines (${formatCurrency(member.totalUnpaidFines)}) exceed the ${formatCurrency(MAX_UNPAID_FINES_LIMIT)} limit.`
+      `Unpaid fines (${formatCurrency(member.totalUnpaidFines)}) exceed the ${formatCurrency(maxFines)} limit.`
     );
   }
-  if (Number(member.activeLoansCount || 0) >= MAX_ACTIVE_LOANS) {
-    reasons.push(`Member already has ${MAX_ACTIVE_LOANS} active loans (maximum reached).`);
+  if (Number(member.activeLoansCount || 0) >= maxLoans) {
+    reasons.push(`Member already has ${maxLoans} active loans (maximum reached).`);
   }
   return {
     eligible: reasons.length === 0,

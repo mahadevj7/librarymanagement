@@ -1,7 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const { isAdminConfigured } = require('./config/firebaseAdmin');
+const { isAdminConfigured, adminDb } = require('./config/firebaseAdmin');
+const { getLibrarySettings } = require('./services/settingsService');
 const authRoutes = require('./routes/authRoutes');
 const booksRoutes = require('./routes/booksRoutes');
 const membersRoutes = require('./routes/membersRoutes');
@@ -27,6 +28,11 @@ app.get('/api/health', (req, res) => {
     firebaseAdminConfigured: isAdminConfigured,
     timestamp: new Date().toISOString(),
   });
+});
+
+app.get('/api/settings', async (req, res) => {
+  const settings = await getLibrarySettings(adminDb);
+  res.json({ settings });
 });
 
 app.use('/api/auth', authRoutes);

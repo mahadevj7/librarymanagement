@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeftRight,
   CheckCircle2,
   IndianRupee,
   RotateCcw,
+  Sliders,
+  X,
 } from 'lucide-react';
 import ConfirmModal from '../../components/ConfirmModal';
 import { useToast } from '../../context/useToast';
@@ -15,8 +17,7 @@ import {
   returnBook,
 } from '../../services/libraryService';
 import {
-  DEFAULT_LOAN_DAYS,
-  MAX_ACTIVE_LOANS,
+  DEFAULT_SETTINGS,
   checkMemberEligibility,
   formatCurrency,
   formatDate,
@@ -25,14 +26,14 @@ import {
   getOverdueDays,
 } from '../../utils/libraryUtils';
 
-function defaultDueDateInput() {
+function defaultDueDateInput(days = 14) {
   const d = new Date();
-  d.setDate(d.getDate() + DEFAULT_LOAN_DAYS);
+  d.setDate(d.getDate() + Number(days || 14));
   return d.toISOString().slice(0, 10);
 }
 
 export default function AdminCirculation() {
-  const { books, users, loans, refreshData } = useOutletContext();
+  const { books, users, loans, settings = DEFAULT_SETTINGS, refreshData } = useOutletContext();
   const { showToast } = useToast();
 
   const members = useMemo(
@@ -46,11 +47,14 @@ export default function AdminCirculation() {
 
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedBookId, setSelectedBookId] = useState('');
-  const [dueDateStr, setDueDateStr] = useState(defaultDueDateInput);
+  const [dueDateStr, setDueDateStr] = useState(() =>
+    defaultDueDateInput(settings.defaultLoanDays)
+  );
   const [issuing, setIssuing] = useState(false);
 
   const [filterTab, setFilterTab] = useState('all');
   const [returnTarget, setReturnTarget] = useState(null);
+  const [returnFineInput, setReturnFineInput] = useState('');
   const [fineTarget, setFineTarget] = useState(null);
   const [processing, setProcessing] = useState(false);
 
@@ -59,8 +63,8 @@ export default function AdminCirculation() {
     [members, selectedUserId]
   );
   const eligibility = useMemo(
-    () => (selectedMember ? checkMemberEligibility(selectedMember) : null),
-    [selectedMember]
+    () => (selectedMember ? checkMemberEligibility(selectedMember, settings) : null),
+    [selectedMember, settings]
   );
 
   const filteredLoans = useMemo(() => {
@@ -74,6 +78,12 @@ export default function AdminCirculation() {
       return true;
     });
   }, [loans, filterTab]);
+
+  const openReturnModal = (loan) => {
+    const suggested = getAccruedFine(loan, new Date(), settings.finePerDay);
+    setReturnTarget(loan);
+    setReturnFineInput(String(suggested));
+  };
 
   const handleIssue = async (e) => {
     e.preventDefault();
@@ -112,18 +122,26 @@ export default function AdminCirculation() {
     }
   };
 
-  const handleConfirmReturn = async () => {
+  const handleConfirmReturn = async (e) => {
+    e.preventDefault();
     if (!returnTarget) return;
     setProcessing(true);
     try {
-      const res = await returnBook({ loanId: returnTarget.id });
+      const customFine =
+        returnFineInput !== '' && Number(returnFineInput) >= 0
+          ? Number(returnFineInput)
+          : undefined;
+      const res = await returnBook({
+        loanId: returnTarget.id,
+        customFineAmount: customFine,
+      });
       await refreshData();
       showToast({
         type: 'success',
         title: 'Book returned',
         message:
           res.fineAmount > 0
-            ? `${res.overdueDays} day(s) overdue. Assessed fine of ${formatCurrency(res.fineAmount)}.`
+            ? `Returned (${res.overdueDays} day(s) overdue). Assessed fine: ${formatCurrency(res.fineAmount)}.`
             : 'Returned cleanly with zero fine.',
       });
       setReturnTarget(null);
@@ -165,16 +183,26 @@ export default function AdminCirculation() {
     <div className="space-y-6">
       {/* Issue Book Panel */}
       <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
-        <div className="flex items-center gap-2.5 border-b border-stone-100 pb-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-950 text-amber-100">
-            <ArrowLeftRight className="h-4.5 w-4.5" />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-950 text-amber-100">
+              <ArrowLeftRight className="h-4.5 w-4.5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Issue Book Transaction</h2>
+              <p className="text-xs text-slate-500">
+                Blocks suspended members, fines above {formatCurrency(settings.maxUnpaidFinesLimit)}, or members with {settings.maxActiveLoans} active loans.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Issue Book Transaction</h2>
-            <p className="text-xs text-slate-500">
-              Blocks suspended members, fines above ₹100, or members with {MAX_ACTIVE_LOANS} active loans.
-            </p>
-          </div>
+
+          <Link
+            to="/admin/settings"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-stone-100 transition-colors"
+          >
+            <Sliders className="h-3.5 w-3.5 text-emerald-800" />
+            Fine Rate: {formatCurrency(settings.finePerDay)}/day
+          </Link>
         </div>
 
         <form onSubmit={handleIssue} className="mt-5 grid gap-4 md:grid-cols-12 md:items-end">
@@ -190,7 +218,7 @@ export default function AdminCirculation() {
               <option value="">Choose a member...</option>
               {members.map((m) => (
                 <option key={m.uid} value={m.uid}>
-                  {m.name} ({m.memberId}) — {m.activeLoansCount || 0}/3 loans
+                  {m.name} ({m.memberId}) — {m.activeLoansCount || 0}/{settings.maxActiveLoans} loans
                   {m.status === 'suspended' ? ' [SUSPENDED]' : ''}
                 </option>
               ))}
@@ -254,7 +282,8 @@ export default function AdminCirculation() {
             )}
             <div>
               <p className="font-semibold">
-                {selectedMember.name} · Active Loans: {selectedMember.activeLoansCount || 0}/3 · Unpaid Fines:{' '}
+                {selectedMember.name} · Active Loans: {selectedMember.activeLoansCount || 0}/
+                {settings.maxActiveLoans} · Unpaid Fines:{' '}
                 {formatCurrency(selectedMember.totalUnpaidFines || 0)}
               </p>
               {!eligibility.eligible && (
@@ -321,7 +350,7 @@ export default function AdminCirculation() {
                 ) : (
                   filteredLoans.map((loan) => {
                     const effectiveStatus = getEffectiveLoanStatus(loan);
-                    const fine = getAccruedFine(loan);
+                    const fine = getAccruedFine(loan, new Date(), settings.finePerDay);
                     const overdueDays =
                       loan.status !== 'returned' ? getOverdueDays(loan.dueDate) : 0;
 
@@ -386,7 +415,7 @@ export default function AdminCirculation() {
                           {loan.status !== 'returned' ? (
                             <button
                               type="button"
-                              onClick={() => setReturnTarget(loan)}
+                              onClick={() => openReturnModal(loan)}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-stone-50 transition-colors"
                             >
                               <RotateCcw className="h-3.5 w-3.5 text-emerald-800" />
@@ -415,30 +444,89 @@ export default function AdminCirculation() {
         </div>
       </section>
 
-      <ConfirmModal
-        open={Boolean(returnTarget)}
-        title="Confirm Book Return"
-        variant={
-          returnTarget && getOverdueDays(returnTarget.dueDate) > 0
-            ? 'warning'
-            : 'primary'
-        }
-        confirmLabel="Complete Return"
-        loading={processing}
-        description={
-          returnTarget
-            ? (() => {
-                const days = getOverdueDays(returnTarget.dueDate);
-                const fine = getAccruedFine(returnTarget);
-                return days > 0
-                  ? `"${returnTarget.bookTitle}" from ${returnTarget.userName} is ${days} day(s) overdue. Returning now will record a fine of ${formatCurrency(fine)} (₹10/day) and restore 1 copy to shelf.`
-                  : `Return "${returnTarget.bookTitle}" from ${returnTarget.userName} on time? 1 copy will be restored to available stock.`;
-              })()
-            : ''
-        }
-        onConfirm={handleConfirmReturn}
-        onCancel={() => setReturnTarget(null)}
-      />
+      {/* Return & Fine Assessment Modal */}
+      {returnTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl animate-fade-up">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <h3 className="text-base font-semibold text-slate-900">
+                Complete Book Return
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReturnTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-stone-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmReturn} className="mt-4 space-y-4">
+              <div className="rounded-xl bg-[#FAF9F6] border border-stone-200 p-3.5 text-xs space-y-1">
+                <p className="font-semibold text-slate-900 text-sm">
+                  {returnTarget.bookTitle}
+                </p>
+                <p className="text-slate-600">
+                  Member: {returnTarget.userName} ({returnTarget.userMemberId})
+                </p>
+                <p className="text-slate-600">
+                  Due Date: {formatDate(returnTarget.dueDate)} ·{' '}
+                  {getOverdueDays(returnTarget.dueDate) > 0 ? (
+                    <span className="font-semibold text-rose-600">
+                      {getOverdueDays(returnTarget.dueDate)} day(s) overdue
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-emerald-700">On time</span>
+                  )}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Fine Amount to Assess (₹)
+                </label>
+                <div className="relative">
+                  <IndianRupee className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    required
+                    value={returnFineInput}
+                    onChange={(e) => setReturnFineInput(e.target.value)}
+                    className="w-full rounded-xl border border-stone-200 bg-[#FAF9F6] py-2.5 pl-9 pr-3 text-sm font-medium text-slate-900 focus:border-emerald-800 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Auto-calculated at {formatCurrency(settings.finePerDay)}/day. You may adjust or waive (set to 0) before confirming.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setReturnTarget(null)}
+                  disabled={processing}
+                  className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={processing}
+                  className="rounded-xl bg-emerald-950 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-900 disabled:opacity-50"
+                >
+                  {processing ? 'Processing...' : 'Confirm Return'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(fineTarget)}

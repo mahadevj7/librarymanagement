@@ -10,8 +10,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import {
-  MAX_ACTIVE_LOANS,
-  MAX_UNPAID_FINES_LIMIT,
+  DEFAULT_SETTINGS,
   formatCurrency,
   formatDate,
   getAccruedFine,
@@ -20,7 +19,7 @@ import {
 } from '../../utils/libraryUtils';
 
 export default function MemberOverview() {
-  const { loans, loading, userProfile } = useOutletContext();
+  const { loans, settings = DEFAULT_SETTINGS, loading, userProfile } = useOutletContext();
 
   const activeLoans = useMemo(
     () => loans.filter((l) => l.status !== 'returned'),
@@ -41,8 +40,8 @@ export default function MemberOverview() {
   );
 
   const accruingFines = useMemo(
-    () => overdueLoans.reduce((s, l) => s + getAccruedFine(l), 0),
-    [overdueLoans]
+    () => overdueLoans.reduce((s, l) => s + getAccruedFine(l, new Date(), settings.finePerDay), 0),
+    [overdueLoans, settings.finePerDay]
   );
 
   const totalUnpaidDisplay = Math.max(
@@ -84,8 +83,8 @@ export default function MemberOverview() {
                 Outstanding Fines: {formatCurrency(totalUnpaidDisplay + accruingFines)}
               </p>
               <p className="text-xs text-amber-900/90 mt-0.5">
-                {totalUnpaidDisplay > MAX_UNPAID_FINES_LIMIT
-                  ? `Unpaid fines exceed ₹${MAX_UNPAID_FINES_LIMIT}. New book checkouts are blocked until settled at the circulation desk.`
+                {totalUnpaidDisplay > settings.maxUnpaidFinesLimit
+                  ? `Unpaid fines exceed ${formatCurrency(settings.maxUnpaidFinesLimit)}. New book checkouts are blocked until settled at the circulation desk.`
                   : 'Please settle unpaid balances at the circulation desk when returning books.'}
               </p>
             </div>
@@ -108,7 +107,7 @@ export default function MemberOverview() {
           </div>
           <p className="mt-3 text-2xl font-semibold text-slate-950">
             {activeLoans.length}{' '}
-            <span className="text-sm font-normal text-slate-400">/ {MAX_ACTIVE_LOANS}</span>
+            <span className="text-sm font-normal text-slate-400">/ {settings.maxActiveLoans}</span>
           </p>
           <p className="mt-1 text-xs text-slate-500">Borrowing limit</p>
         </div>
@@ -125,7 +124,9 @@ export default function MemberOverview() {
           <p className="mt-3 text-2xl font-semibold text-slate-950">
             {overdueLoans.length}
           </p>
-          <p className="mt-1 text-xs text-slate-500">₹10/day after due date</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {formatCurrency(settings.finePerDay)}/day after due date
+          </p>
         </div>
 
         <div className="rounded-2xl border border-stone-200 bg-white p-5">
@@ -187,7 +188,7 @@ export default function MemberOverview() {
             {activeLoans.map((loan) => {
               const daysOver = getOverdueDays(loan.dueDate);
               const daysLeft = getDaysRemaining(loan.dueDate);
-              const fine = getAccruedFine(loan);
+              const fine = getAccruedFine(loan, new Date(), settings.finePerDay);
 
               let badgeLabel = `Due in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
               let badgeClass =

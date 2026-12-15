@@ -10,6 +10,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminBooks from './pages/admin/AdminBooks';
 import AdminCirculation from './pages/admin/AdminCirculation';
 import AdminMembers from './pages/admin/AdminMembers';
+import AdminSettings from './pages/admin/AdminSettings';
 import MemberPortal from './pages/member/MemberPortal';
 import MemberOverview from './pages/member/MemberOverview';
 import MemberCatalog from './pages/member/MemberCatalog';
@@ -38,6 +39,7 @@ export default function App() {
               <Route path="books" element={<AdminBooks />} />
               <Route path="circulation" element={<AdminCirculation />} />
               <Route path="members" element={<AdminMembers />} />
+              <Route path="settings" element={<AdminSettings />} />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
 

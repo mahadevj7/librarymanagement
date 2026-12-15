@@ -64,5 +64,11 @@ service cloud.firestore {
       allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create, update, delete: if isAdmin();
     }
+
+    // Settings collection: public policy read; only admins can configure fine rates and loan limits
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
   }
 }

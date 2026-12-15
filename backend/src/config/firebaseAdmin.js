@@ -14,9 +14,12 @@ const isPlaceholder = (value) =>
 function resolveServiceAccount() {
   const credsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
   if (credsPath && !isPlaceholder(credsPath)) {
+    const backendRoot = path.resolve(__dirname, '../..');
     const resolved = path.isAbsolute(credsPath)
       ? credsPath
-      : path.resolve(process.cwd(), credsPath);
+      : fs.existsSync(path.resolve(process.cwd(), credsPath))
+      ? path.resolve(process.cwd(), credsPath)
+      : path.resolve(backendRoot, credsPath);
     if (fs.existsSync(resolved)) {
       return { type: 'path', value: resolved };
     }
